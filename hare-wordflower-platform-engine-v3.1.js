@@ -724,7 +724,7 @@ window.HareWordFlowerEngine = (() => {
     };
   }
 
-  function writeState(){
+  function writeState(action = "save"){
     if(!puzzle || !state) return;
     normalizeState();
     try{
@@ -739,13 +739,13 @@ window.HareWordFlowerEngine = (() => {
         localStorage.setItem(storageKey(), serialized);
         if(state.completed||state.revealAllUsed) localStorage.setItem(storageKey(), serialized);
       }
-      dispatchStateChange();
+      dispatchStateChange(action);
     }catch{}
   }
 
-  function dispatchStateChange(){
+  function dispatchStateChange(action = "save"){
     try{
-      const detail={ puzzleType:"wordflower", puzzleId:puzzle?.puzzleId, storageKey:storageKey(), state:{...state} };
+      const detail={ puzzleType:"wordflower", puzzleId:puzzle?.puzzleId, storageKey:storageKey(), state:{...state}, action };
       window.dispatchEvent(new CustomEvent("hare:puzzle-state-change", { detail }));
       window.dispatchEvent(new CustomEvent("hare:wordflower-state-change", { detail }));
     }catch{}
@@ -879,11 +879,11 @@ window.HareWordFlowerEngine = (() => {
     else state.status = "in-progress";
   }
 
-  function markPlayed(){
+  function markPlayed(action = "loaded"){
     const t=nowIso();
     if(!state.playedAt) state.playedAt=t;
     if(!state.startedAt) state.startedAt=t;
-    writeState();
+    writeState(action);
   }
 
   function getStoredItems(){
@@ -1350,7 +1350,7 @@ window.HareWordFlowerEngine = (() => {
       localStorage.removeItem(`hp_backup__${key}`);
     }catch{}
     state=defaultState();
-    markPlayed();
+    markPlayed("reset");
     render();
   }
 

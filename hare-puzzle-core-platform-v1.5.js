@@ -1,10 +1,11 @@
 /*
   Hare Publishing Puzzle Core
-  Version: 1.5.0
+  Version: 1.5.0 (production access-policy build, platform-v1.8)
   Date: 2026-12-31
   Supersedes: hare-puzzle-core-platform-v1.4.js
   Changes: Typed progress classification, protected recovery copies, honest save results,
-  recovery-aware stats and explicit reset handling. Development candidate; test before publishing.
+  recovery-aware stats, explicit reset handling, and permanent calendar-day access.
+  Legacy per-record JSON access fields are deliberately ignored.
 
   Purpose:
   Shared, puzzle-agnostic utilities for the new Hare Publishing puzzle platform.
@@ -594,20 +595,11 @@
   }
 
   function normalizePuzzleAccessConfig(config = {}) {
-    const rawFreeDays = config.freeDays;
-    const freeDays = rawFreeDays === "all"
-      ? "all"
-      : (rawFreeDays === null || rawFreeDays === false
-        ? null
-        : Math.max(0, Number(rawFreeDays ?? 7)));
-
     return {
       mode: toString(config.mode || "public").toLowerCase(),
-      freeDays: Number.isNaN(freeDays) ? 7 : freeDays,
-      accessField: config.accessField || "access",
+      // A fixed calendar-day rule; the property remains for compatible consumers.
+      freeDays: 1,
       now: config.now instanceof Date ? config.now : new Date(),
-      freeAccessValues: normalizePrefixes(config.freeAccessValues || ["free", "public"]).map(value => value.toLowerCase()),
-      memberAccessValues: normalizePrefixes(config.memberAccessValues || ["member", "paid", "premium"]).map(value => value.toLowerCase()),
       allowInProgressAccess: config.allowInProgressAccess !== false,
       storagePrefix: config.storagePrefix || config.prefix || "",
       storagePrefixes: normalizePrefixes(config.storagePrefixes || config.prefixes || config.storagePrefix || config.prefix),
@@ -667,9 +659,6 @@
 
   function isWithinFreeWindow(meta, config = {}) {
     const accessConfig = normalizePuzzleAccessConfig(config);
-    if (accessConfig.freeDays === "all") return true;
-    if (accessConfig.freeDays === null || accessConfig.freeDays <= 0) return false;
-
     const puzzleDate = parsePuzzleDate(meta && meta.puzzleDate, { endOfDay: true });
     if (!puzzleDate) return false;
 
@@ -677,26 +666,19 @@
     end.setHours(23, 59, 59, 999);
 
     const start = new Date(end);
-    start.setDate(start.getDate() - (accessConfig.freeDays - 1));
     start.setHours(0, 0, 0, 0);
 
     return puzzleDate >= start && puzzleDate <= end;
   }
 
   function getPuzzleRequiredAccess(meta, config = {}) {
-    const accessConfig = normalizePuzzleAccessConfig(config);
-    const rawAccess = meta && meta[accessConfig.accessField] !== undefined
-      ? meta[accessConfig.accessField]
-      : meta && meta.access;
-    const normalizedAccess = toString(rawAccess).trim().toLowerCase();
-
-    if (accessConfig.freeAccessValues.includes(normalizedAccess)) return "free";
-    if (accessConfig.memberAccessValues.includes(normalizedAccess)) return "member";
-    return isWithinFreeWindow(meta, accessConfig) ? "free" : "member";
+    return isWithinFreeWindow(meta, config) ? "free" : "member";
   }
 
   function canAccessPuzzle(meta, config = {}) {
     const accessConfig = normalizePuzzleAccessConfig(config);
+    // Future or invalid dated puzzles are unavailable, including to members.
+    if (isFuturePuzzle(meta, accessConfig.now)) return false;
     if (accessConfig.mode === "member" || accessConfig.mode === "all" || accessConfig.mode === "admin") return true;
     if (hasMeaningfulProgress(meta, accessConfig)) return true;
     return getPuzzleRequiredAccess(meta, accessConfig) === "free";
@@ -1081,6 +1063,7 @@
 
   window.HarePuzzleCore = {
     version: VERSION,
+    build: "platform-v1.8-production-2026-12-31",
 
     // URL/path helpers
     buildDataBaseUrl,
